@@ -8,7 +8,40 @@
   --accent: #2f6f4f;
   --accent-soft: #e4efe8;
   --danger: #b4432f;
+  --field: #ffffff;
+  --on-accent: #ffffff;
   --radius: 14px;
+}
+
+/* Dark theme: used when chosen in the toggle, or when the system prefers dark
+   and the user hasn't picked light. */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #15171a;
+  --card: #1e2125;
+  --ink: #ece9e2;
+  --muted: #a19d93;
+  --line: #33373d;
+  --accent: #5fb38a;
+  --accent-soft: #23362c;
+  --danger: #e67d68;
+  --field: #16191c;
+  --on-accent: #0f1a14;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #15171a;
+    --card: #1e2125;
+    --ink: #ece9e2;
+    --muted: #a19d93;
+    --line: #33373d;
+    --accent: #5fb38a;
+    --accent-soft: #23362c;
+    --danger: #e67d68;
+    --field: #16191c;
+    --on-accent: #0f1a14;
+  }
 }
 
 * { box-sizing: border-box; }
@@ -58,7 +91,7 @@ input[type="text"], input[type="number"] {
   font: inherit;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: #fff;
+  background: var(--field);
   color: var(--ink);
 }
 input:focus { outline: 2px solid var(--accent); outline-offset: -1px; border-color: transparent; }
@@ -72,12 +105,12 @@ button {
   cursor: pointer;
   border-radius: 10px;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--card);
   color: var(--ink);
   padding: 10px 14px;
 }
 button:hover { border-color: var(--muted); }
-button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 button.primary:hover { filter: brightness(1.08); }
 button.ghost { border-color: transparent; background: transparent; color: var(--muted); padding: 6px 8px; }
 button.ghost:hover { color: var(--danger); }
@@ -85,7 +118,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 16px; }
 .segmented button { border: none; border-radius: 0; padding: 8px 16px; }
-.segmented button.on { background: var(--accent); color: #fff; }
+.segmented button.on { background: var(--accent); color: var(--on-accent); }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .chip {
@@ -99,7 +132,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .pill {
   padding: 6px 12px; border-radius: 999px; font-size: 0.85rem;
 }
-.pill.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.pill.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 
 .item { border-top: 1px solid var(--line); padding: 14px 0; }
 .item:first-of-type { border-top: none; padding-top: 0; }
@@ -122,3 +155,6 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .person small { display: block; color: var(--muted); font-size: 0.8rem; }
 
 .empty { color: var(--muted); font-size: 0.92rem; }
+
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.theme-toggle { flex: 0 0 auto; padding: 8px 12px; font-size: 0.9rem; }

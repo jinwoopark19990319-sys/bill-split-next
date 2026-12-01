@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import ThemeToggle from "./ThemeToggle";
 
 const TIP_PRESETS = [0, 15, 18, 20];
 
@@ -120,8 +121,11 @@ export default function Home() {
   return (
     <main>
       <header>
-        <h1>Bill Splitter</h1>
-        <p>Add who&apos;s paying, enter the bill, and see what everyone owes.</p>
+        <div>
+          <h1>Bill Splitter</h1>
+          <p>Add who&apos;s paying, enter the bill, and see what everyone owes.</p>
+        </div>
+        <ThemeToggle />
       </header>
 
       <div className="grid">
