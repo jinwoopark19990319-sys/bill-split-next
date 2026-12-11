@@ -200,6 +200,28 @@ code { font-size: 0.9em; background: var(--accent-soft); padding: 1px 5px; borde
 .notice.good { border-color: var(--accent); background: var(--accent-soft); }
 .notice.bad { border-color: var(--danger); }
 .notice button.link { display: block; margin-top: 6px; }
+
+/* Assigning items with a sentence */
+.assign { margin-bottom: 18px; padding: 14px; border-radius: 12px; background: var(--accent-soft); }
+.assign textarea {
+  width: 100%; padding: 10px 12px; font: inherit; resize: vertical;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink);
+}
+.assign textarea:focus, .assign select:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.assign-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+.assign-controls label { display: flex; align-items: center; gap: 8px; margin: 0; }
+.assign-controls select {
+  padding: 8px 10px; font: inherit; max-width: 160px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--ink);
+}
+.assign-controls .primary { margin-left: auto; }
+.assign-result { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--card); }
+.assign-result h3 { margin: 0 0 8px; font-size: 0.95rem; }
+.assign-result ul { margin: 0; padding: 0; list-style: none; }
+.assign-result li { display: flex; justify-content: space-between; gap: 16px; padding: 6px 0; border-top: 1px solid var(--line); }
+.assign-result li:first-child { border-top: none; }
+.assign-result li strong { text-align: right; }
+
 .item-edit { align-items: center; }
 .item-edit > input { min-width: 0; }
 .item-edit > input.item-price { flex: 0 0 92px; text-align: right; }

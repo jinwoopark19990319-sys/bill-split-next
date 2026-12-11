@@ -40,4 +40,5 @@ Then open http://localhost:3000. You can split a bill right away. To save it, cl
 | `/login` | Log in, or create an account with email and password |
 | `/` | Split a bill. Saving it to your history needs a login |
 | `/api/scan` | Server endpoint that sends a receipt photo to Claude and returns the items |
+| `/api/assign` | Server endpoint that turns a sentence such as "Mina and I shared the nachos" into item assignments |
 | `/history` | Your saved splits, newest first (login needed). You can open each one for details or delete it |

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "./AuthProvider";
+import AssignBySentence from "./AssignBySentence";
 import ReceiptScanner from "./ReceiptScanner";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { money } from "../lib/money";
@@ -112,6 +113,10 @@ export default function Home() {
 
   const editItem = (id, changes) =>
     setItems((list) => list.map((it) => (it.id === id ? { ...it, ...changes } : it)));
+
+  // changes: { [itemId]: [personId, ...] }. Items that aren't in it stay as they are.
+  const applyAssignments = (changes) =>
+    setItems((list) => list.map((it) => (changes[it.id] ? { ...it, shared: changes[it.id] } : it)));
 
   const addItem = (e) => {
     e.preventDefault();
@@ -346,6 +351,10 @@ export default function Home() {
                   </div>
                   <button className="primary shrink" type="submit">Add</button>
                 </form>
+
+                {items.length > 0 && people.length > 0 && (
+                  <AssignBySentence people={people} items={items} onApply={applyAssignments} />
+                )}
 
                 {items.length === 0 && <p className="empty">No items yet.</p>}
                 {items.map((it) => (
