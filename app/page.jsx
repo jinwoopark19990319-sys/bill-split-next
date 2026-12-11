@@ -12,8 +12,11 @@ import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { money } from "../lib/money";
 import { colorClass, nextColor } from "../lib/colors";
 
-// Holds an unsaved split while a guest goes to log in.
+// Keeps the current split while people visit other pages, log in or reload.
+// It lasts until the tab is closed or they press Start over.
 const DRAFT_KEY = "splitsnap-draft";
+// Set when a guest presses "Log in to save", so the split is saved right after.
+const SAVE_AFTER_LOGIN_KEY = "splitsnap-save-after-login";
 
 const TIP_PRESETS = [0, 15, 18, 20];
 
@@ -58,13 +61,17 @@ export default function Home() {
   const [receipt, setReceipt] = useState(null); // { subtotal, tipFound, merchant } from the last scan
   const [title, setTitle] = useState("");
   const [saveState, setSaveState] = useState({ status: "idle", message: "" });
+  const [restored, setRestored] = useState(false);
+  const saveRef = useRef(null);
+  // Saved counts only for the account it was saved to.
+  const savedBy = saveState.status === "saved" ? saveState.userId : null;
+  const saved = Boolean(user && savedBy === user.id);
 
-  // Bring back the split a guest was working on before logging in.
+  // Bring back the split from before they left this page.
   useEffect(() => {
     try {
       const raw = sessionStorage.getItem(DRAFT_KEY);
       if (!raw) return;
-      sessionStorage.removeItem(DRAFT_KEY);
       const d = JSON.parse(raw);
       nextId = Math.max(nextId, ...[...d.people, ...d.items].map((x) => x.id + 1));
       setPeople(d.people);
@@ -77,9 +84,23 @@ export default function Home() {
       setTipAmount(d.tipAmount);
       setReceipt(d.receipt);
       setTitle(d.title);
-      setSaveState({ status: "restored", message: "" });
-    } catch {}
+      if (d.savedBy) setSaveState({ status: "saved", message: "", userId: d.savedBy });
+    } catch {
+    } finally {
+      setRestored(true);
+    }
   }, []);
+
+  // Wait for the restore above, or the empty first render would overwrite the draft.
+  useEffect(() => {
+    if (!restored) return;
+    try {
+      sessionStorage.setItem(
+        DRAFT_KEY,
+        JSON.stringify({ people, items, mode, evenAmount, tax, tipPct, customTip, tipAmount, receipt, title, savedBy })
+      );
+    } catch {}
+  }, [restored, people, items, mode, evenAmount, tax, tipPct, customTip, tipAmount, receipt, title, savedBy]);
 
   const addPerson = (e) => {
     e.preventDefault();
@@ -114,6 +135,7 @@ export default function Home() {
     // Name the split after the restaurant, unless the user typed their own name.
     setTitle((t) => (!t || t === receipt?.merchant ? scan.merchant || "" : t));
     setReceipt({ subtotal, tipFound: Boolean(scan.tip), merchant: scan.merchant });
+    markDirty();
     formRef.current?.scrollIntoView();
   };
 
@@ -214,10 +236,7 @@ export default function Home() {
     if (!canSave) return;
     if (!user) {
       try {
-        sessionStorage.setItem(
-          DRAFT_KEY,
-          JSON.stringify({ people, items, mode, evenAmount, tax, tipPct, customTip, tipAmount, receipt, title })
-        );
+        sessionStorage.setItem(SAVE_AFTER_LOGIN_KEY, "1");
       } catch {}
       router.push("/login");
       return;
@@ -245,8 +264,41 @@ export default function Home() {
     if (error) {
       setSaveState({ status: "error", message: error.message });
     } else {
-      setSaveState({ status: "saved", message: "" });
+      setSaveState({ status: "saved", message: "", userId: user.id });
     }
+  };
+
+  // Finish the save a guest asked for before logging in. The flag is cleared
+  // first, so it saves once, and not at all if they came back without logging in.
+  useEffect(() => {
+    if (!restored || loading) return;
+    let wanted = false;
+    try {
+      wanted = sessionStorage.getItem(SAVE_AFTER_LOGIN_KEY) === "1";
+      sessionStorage.removeItem(SAVE_AFTER_LOGIN_KEY);
+    } catch {}
+    if (!wanted || !user) return;
+    saveSplit();
+    saveRef.current?.scrollIntoView({ block: "center" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [restored, loading, user]);
+
+  const startOver = () => {
+    if (!saved && !window.confirm("Clear this split and start over?")) return;
+    setPeople([]);
+    setNewName("");
+    setMode("items");
+    setEvenAmount("");
+    setItems([]);
+    setItemName("");
+    setItemPrice("");
+    setTax("");
+    setTipPct(18);
+    setCustomTip("");
+    setTipAmount("");
+    setReceipt(null);
+    setTitle("");
+    setSaveState({ status: "idle", message: "" });
   };
 
   // Any edit after saving clears the "Saved" note so it never looks stale.
@@ -269,7 +321,12 @@ export default function Home() {
       <div className="grid">
         <div className="sheet" ref={formRef} onInput={markDirty} onClick={markDirty}>
           <section>
-            <h2>Who&apos;s splitting?</h2>
+            <div className="section-head">
+              <h2>Who&apos;s splitting?</h2>
+              {(people.length > 0 || items.length > 0 || evenAmount) && (
+                <button type="button" className="link" onClick={startOver}>Start over</button>
+              )}
+            </div>
             <form className="row" onSubmit={addPerson}>
               <div>
                 <label htmlFor="name">Name</label>
@@ -538,7 +595,7 @@ export default function Home() {
               </section>
             )}
 
-            <section>
+            <section ref={saveRef}>
               <h2>Save to history</h2>
               <label htmlFor="title">Restaurant or event (optional)</label>
               <input
@@ -546,22 +603,22 @@ export default function Home() {
                 type="text"
                 placeholder="e.g. Friday dinner"
                 value={title}
-                onChange={(e) => setTitle(e.target.value)}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  markDirty();
+                }}
               />
-              <button className="primary wide" onClick={saveSplit} disabled={!canSave}>
-                {saveState.status === "saving" ? "Saving…" : user || loading ? "Save" : "Log in to save"}
+              <button className="primary wide" onClick={saveSplit} disabled={!canSave || saved}>
+                {saveState.status === "saving" ? "Saving…" : saved ? "Saved" : user || loading ? "Save" : "Log in to save"}
               </button>
               {!isSupabaseConfigured ? (
                 <p className="hint">Saving isn&apos;t available right now. You can still split the bill.</p>
               ) : !people.length || !hasBill ? (
                 <p className="hint">Add people and a bill amount to save.</p>
               ) : !user && !loading ? (
-                <p className="hint">You only need an account to save. Your split will still be here after you log in.</p>
+                <p className="hint">You only need an account to save. Your split is saved as soon as you log in.</p>
               ) : null}
-              {user && saveState.status === "restored" && (
-                <p className="ok">You&apos;re logged in and your split is still here. Press Save to keep it.</p>
-              )}
-              {saveState.status === "saved" && (
+              {saved && (
                 <p className="ok" role="status">
                   Saved. <Link href="/history">View history</Link>
                 </p>

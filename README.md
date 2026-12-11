@@ -32,7 +32,7 @@ npm install
 npm run dev
 ```
 
-Then open http://localhost:3000. You can split a bill right away. To save it, click **Log in**, then **Create an account**.
+Then open http://localhost:3000. You can split a bill right away. To save it, click **Log in to save**, then **Create an account**. The split is saved as soon as you log in.
 
 ## Pages
 | Path | What it does |
