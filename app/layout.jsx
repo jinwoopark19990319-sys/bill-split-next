@@ -1,7 +1,9 @@
 import "./globals.css";
+import AuthProvider from "./AuthProvider";
+import NavBar from "./NavBar";
 
 export const metadata = {
-  title: "Bill Splitter",
+  title: "SplitSnap",
   description: "Split a bill between friends, evenly or by item.",
 };
 
@@ -19,7 +21,13 @@ export default function RootLayout({ children }) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body>{children}</body>
+      <body>
+        <AuthProvider>
+          <NavBar />
+          {children}
+          <footer className="footer">Made for MIS325</footer>
+        </AuthProvider>
+      </body>
     </html>
   );
 }

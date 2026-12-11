@@ -1,15 +1,19 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import ThemeToggle from "./ThemeToggle";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useAuth } from "./AuthProvider";
+import { supabase, isSupabaseConfigured } from "../lib/supabase";
+import { money } from "../lib/money";
+
+// Holds an unsaved split while a guest goes to log in.
+const DRAFT_KEY = "splitsnap-draft";
 
 const TIP_PRESETS = [0, 15, 18, 20];
 
 let nextId = 1;
 const uid = () => nextId++;
-
-const money = (cents) =>
-  (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 
 const toCents = (value) => {
   const n = parseFloat(value);
@@ -29,6 +33,8 @@ function roundToTotal(exact, target) {
 }
 
 export default function Home() {
+  const { user, loading } = useAuth();
+  const router = useRouter();
   const [people, setPeople] = useState([]);
   const [newName, setNewName] = useState("");
   const [mode, setMode] = useState("even");
@@ -39,6 +45,28 @@ export default function Home() {
   const [tax, setTax] = useState("");
   const [tipPct, setTipPct] = useState(18);
   const [customTip, setCustomTip] = useState("");
+  const [title, setTitle] = useState("");
+  const [saveState, setSaveState] = useState({ status: "idle", message: "" });
+
+  // Bring back the split a guest was working on before logging in.
+  useEffect(() => {
+    try {
+      const raw = sessionStorage.getItem(DRAFT_KEY);
+      if (!raw) return;
+      sessionStorage.removeItem(DRAFT_KEY);
+      const d = JSON.parse(raw);
+      nextId = Math.max(nextId, ...[...d.people, ...d.items].map((x) => x.id + 1));
+      setPeople(d.people);
+      setItems(d.items);
+      setMode(d.mode);
+      setEvenAmount(d.evenAmount);
+      setTax(d.tax);
+      setTipPct(d.tipPct);
+      setCustomTip(d.customTip);
+      setTitle(d.title);
+      setSaveState({ status: "restored", message: "" });
+    } catch {}
+  }, []);
 
   const addPerson = (e) => {
     e.preventDefault();
@@ -79,7 +107,7 @@ export default function Home() {
       )
     );
 
-  const tipPercent = tipPct === "custom" ? parseFloat(customTip) || 0 : tipPct;
+  const tipPercent = tipPct === "custom" ? Math.max(parseFloat(customTip) || 0, 0) : tipPct;
 
   const result = useMemo(() => {
     const n = people.length;
@@ -118,18 +146,62 @@ export default function Home() {
     };
   }, [people, mode, evenAmount, items, tax, tipPercent]);
 
+  const canSave = isSupabaseConfigured && !loading && people.length > 0 && result.subtotal > 0 && saveState.status !== "saving";
+
+  const saveSplit = async () => {
+    if (!canSave) return;
+    if (!user) {
+      try {
+        sessionStorage.setItem(
+          DRAFT_KEY,
+          JSON.stringify({ people, items, mode, evenAmount, tax, tipPct, customTip, title })
+        );
+      } catch {}
+      router.push("/login");
+      return;
+    }
+    setSaveState({ status: "saving", message: "" });
+    const nameOf = Object.fromEntries(people.map((p) => [p.id, p.name]));
+    const { error } = await supabase.from("splits").insert({
+      title: title.trim() || null,
+      mode,
+      subtotal_cents: result.subtotal,
+      tax_cents: result.taxCents,
+      tip_percent: tipPercent || 0,
+      tip_cents: result.tipCents,
+      total_cents: result.total,
+      people: result.perPerson.map((p) => ({ name: p.name, owed_cents: p.owed })),
+      items:
+        mode === "items"
+          ? items.map((it) => ({
+              name: it.name,
+              price_cents: it.price,
+              shared_by: it.shared.map((id) => nameOf[id]),
+            }))
+          : [],
+    });
+    if (error) {
+      setSaveState({ status: "error", message: error.message });
+    } else {
+      setSaveState({ status: "saved", message: "" });
+      setTitle("");
+    }
+  };
+
+  // Any edit after saving clears the "Saved" note so it never looks stale.
+  const markDirty = () => saveState.status === "saved" && setSaveState({ status: "idle", message: "" });
+
   return (
     <main>
       <header>
         <div>
-          <h1>Bill Splitter</h1>
+          <h1>Split a bill</h1>
           <p>Add who&apos;s paying, enter the bill, and see what everyone owes.</p>
         </div>
-        <ThemeToggle />
       </header>
 
       <div className="grid">
-        <div>
+        <div onInput={markDirty} onClick={markDirty}>
           <section className="card">
             <h2>1. Who&apos;s splitting?</h2>
             <form className="row" onSubmit={addPerson}>
@@ -328,6 +400,44 @@ export default function Home() {
                   </div>
                 ))}
               </div>
+            )}
+          </section>
+
+          <section className="card">
+            <h2>Save to history</h2>
+            <label htmlFor="title">Name (optional)</label>
+            <input
+              id="title"
+              type="text"
+              placeholder="e.g. Friday dinner"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+            <button
+              className="primary"
+              style={{ width: "100%", marginTop: 12 }}
+              onClick={saveSplit}
+              disabled={!canSave}
+            >
+              {saveState.status === "saving" ? "Saving…" : user || loading ? "Save" : "Log in to save"}
+            </button>
+            {!isSupabaseConfigured ? (
+              <p className="hint">Saving isn&apos;t available right now. You can still split the bill.</p>
+            ) : !people.length || !result.subtotal ? (
+              <p className="hint">Add people and a bill amount to save.</p>
+            ) : !user && !loading ? (
+              <p className="hint">You only need an account to save. Your split will still be here after you log in.</p>
+            ) : null}
+            {user && saveState.status === "restored" && (
+              <p className="ok">You&apos;re logged in and your split is still here. Press Save to keep it.</p>
+            )}
+            {saveState.status === "saved" && (
+              <p className="ok">
+                Saved. <Link href="/history">View history</Link>
+              </p>
+            )}
+            {saveState.status === "error" && (
+              <p className="warn" role="alert">Couldn&apos;t save: {saveState.message}</p>
             )}
           </section>
         </aside>
