@@ -1,6 +1,6 @@
 # SplitSnap
 
-A bill splitter built with Next.js. You can split a bill evenly or by item, add tax and tip, and see what each person owes without an account. Log in to save each split to your history. Login (email and password) and history are stored in Supabase.
+A bill splitter built with Next.js. Scan a receipt photo and Claude AI fills in the items, tax and tip, or type them in yourself. You can split evenly or by item and see what each person owes without an account. Log in to save each split to your history. Login (email and password) and history are stored in Supabase.
 
 ## Setup
 
@@ -24,7 +24,7 @@ Open **Project Settings → API Keys** and copy the **Publishable key** (or the 
 Copy-Item .env.example .env.local
 ```
 
-Open `.env.local` and paste both values in. Git ignores this file, so your keys won't end up on GitHub.
+Open `.env.local` and paste both values in. To scan receipts, also add a Claude API key from [platform.claude.com](https://platform.claude.com) as `ANTHROPIC_API_KEY`. On Vercel, add the same three values under Environment Variables. Git ignores this file, so your keys won't end up on GitHub.
 
 ### 5. Run the app
 ```powershell
@@ -39,4 +39,5 @@ Then open http://localhost:3000. You can split a bill right away. To save it, cl
 |---|---|
 | `/login` | Log in, or create an account with email and password |
 | `/` | Split a bill. Saving it to your history needs a login |
+| `/api/scan` | Server endpoint that sends a receipt photo to Claude and returns the items |
 | `/history` | Your saved splits, newest first (login needed). You can open each one for details or delete it |

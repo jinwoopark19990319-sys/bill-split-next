@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "./AuthProvider";
+import ReceiptScanner from "./ReceiptScanner";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { money } from "../lib/money";
 
@@ -19,6 +20,8 @@ const toCents = (value) => {
   const n = parseFloat(value);
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) : 0;
 };
+
+const toText = (cents) => (cents / 100).toFixed(2);
 
 // Round a list of exact cent amounts so they add up to `target` exactly
 // (largest-remainder method), so nobody gets shorted a penny.
@@ -45,6 +48,8 @@ export default function Home() {
   const [tax, setTax] = useState("");
   const [tipPct, setTipPct] = useState(18);
   const [customTip, setCustomTip] = useState("");
+  const [tipAmount, setTipAmount] = useState("");
+  const [receipt, setReceipt] = useState(null); // { subtotal, tipFound, merchant } from the last scan
   const [title, setTitle] = useState("");
   const [saveState, setSaveState] = useState({ status: "idle", message: "" });
 
@@ -63,6 +68,8 @@ export default function Home() {
       setTax(d.tax);
       setTipPct(d.tipPct);
       setCustomTip(d.customTip);
+      setTipAmount(d.tipAmount);
+      setReceipt(d.receipt);
       setTitle(d.title);
       setSaveState({ status: "restored", message: "" });
     } catch {}
@@ -81,13 +88,38 @@ export default function Home() {
     setItems((list) => list.map((it) => ({ ...it, shared: it.shared.filter((s) => s !== id) })));
   };
 
+  // Fill in the bill from a scanned receipt. Everything stays editable.
+  const applyScan = (scan) => {
+    // Receipts without a subtotal line: work it out from the total.
+    const subtotal =
+      scan.subtotal ?? (scan.total !== null ? scan.total - (scan.tax ?? 0) - (scan.tip ?? 0) : null);
+    setMode("items");
+    setItems(
+      scan.items.map((it) => ({ id: uid(), name: it.name, price: it.price, priceText: toText(it.price), shared: [] }))
+    );
+    setTax(scan.tax ? toText(scan.tax) : "");
+    if (scan.tip) {
+      setTipPct("amount");
+      setTipAmount(toText(scan.tip));
+    } else if (receipt?.tipFound) {
+      setTipPct(18); // don't carry over the tip from the previous receipt
+      setTipAmount("");
+    }
+    // Name the split after the restaurant, unless the user typed their own name.
+    setTitle((t) => (!t || t === receipt?.merchant ? scan.merchant || "" : t));
+    setReceipt({ subtotal, tipFound: Boolean(scan.tip), merchant: scan.merchant });
+  };
+
+  const editItem = (id, changes) =>
+    setItems((list) => list.map((it) => (it.id === id ? { ...it, ...changes } : it)));
+
   const addItem = (e) => {
     e.preventDefault();
     const price = toCents(itemPrice);
     if (!price) return;
     setItems((list) => [
       ...list,
-      { id: uid(), name: itemName.trim() || `Item ${list.length + 1}`, price, shared: [] },
+      { id: uid(), name: itemName.trim() || `Item ${list.length + 1}`, price, priceText: toText(price), shared: [] },
     ]);
     setItemName("");
     setItemPrice("");
@@ -107,7 +139,7 @@ export default function Home() {
       )
     );
 
-  const tipPercent = tipPct === "custom" ? Math.max(parseFloat(customTip) || 0, 0) : tipPct;
+  const chosenTipPercent = tipPct === "custom" ? Math.max(parseFloat(customTip) || 0, 0) : tipPct;
 
   const result = useMemo(() => {
     const n = people.length;
@@ -131,7 +163,7 @@ export default function Home() {
     }
 
     const taxCents = toCents(tax);
-    const tipCents = Math.round((subtotal * Math.max(tipPercent, 0)) / 100);
+    const tipCents = tipPct === "amount" ? toCents(tipAmount) : Math.round((subtotal * chosenTipPercent) / 100);
     const total = subtotal + taxCents + tipCents;
 
     const exact = base.map((b) => (subtotal ? b + (b / subtotal) * (taxCents + tipCents) : 0));
@@ -144,7 +176,18 @@ export default function Home() {
       total,
       perPerson: people.map((p, i) => ({ ...p, base: Math.round(base[i]), owed: owed[i] })),
     };
-  }, [people, mode, evenAmount, items, tax, tipPercent]);
+  }, [people, mode, evenAmount, items, tax, tipPct, tipAmount, chosenTipPercent]);
+
+  // For a dollar tip, work out the percent so the summary and history can show it.
+  const tipPercent =
+    tipPct !== "amount"
+      ? chosenTipPercent
+      : result.subtotal
+        ? Math.min(Math.round((result.tipCents / result.subtotal) * 10000) / 100, 999.99)
+        : 0;
+
+  // How far the items are from the subtotal printed on the receipt.
+  const gap = mode === "items" && receipt && receipt.subtotal !== null ? result.subtotal - receipt.subtotal : 0;
 
   const canSave = isSupabaseConfigured && !loading && people.length > 0 && result.subtotal > 0 && saveState.status !== "saving";
 
@@ -154,7 +197,7 @@ export default function Home() {
       try {
         sessionStorage.setItem(
           DRAFT_KEY,
-          JSON.stringify({ people, items, mode, evenAmount, tax, tipPct, customTip, title })
+          JSON.stringify({ people, items, mode, evenAmount, tax, tipPct, customTip, tipAmount, receipt, title })
         );
       } catch {}
       router.push("/login");
@@ -258,6 +301,25 @@ export default function Home() {
               </div>
             ) : (
               <div>
+                <ReceiptScanner hasItems={items.length > 0} onScan={applyScan} />
+
+                {receipt && items.length > 0 && (
+                  gap !== 0 ? (
+                    <div className="notice bad" role="alert">
+                      <strong>The items don&apos;t match the receipt.</strong> They add up to{" "}
+                      {money(result.subtotal)}, but the receipt&apos;s subtotal is {money(receipt.subtotal)} (
+                      {money(Math.abs(gap))} {gap > 0 ? "too much" : "missing"}). Check the names and prices below.
+                      <button type="button" className="link" onClick={() => setReceipt({ ...receipt, subtotal: null })}>
+                        My items are right
+                      </button>
+                    </div>
+                  ) : receipt.subtotal !== null ? (
+                    <p className="notice good">The items match the receipt&apos;s subtotal of {money(receipt.subtotal)}.</p>
+                  ) : (
+                    <p className="notice">Check the prices below against your receipt.</p>
+                  )
+                )}
+
                 <form className="row" onSubmit={addItem} style={{ marginBottom: 16 }}>
                   <div>
                     <label htmlFor="iname">Item</label>
@@ -288,9 +350,23 @@ export default function Home() {
                 {items.length === 0 && <p className="empty">No items yet.</p>}
                 {items.map((it) => (
                   <div className="item" key={it.id}>
-                    <div className="row" style={{ alignItems: "center" }}>
-                      <span><strong>{it.name}</strong></span>
-                      <span className="shrink">{money(it.price)}</span>
+                    <div className="row item-edit">
+                      <input
+                        type="text"
+                        aria-label="Item name"
+                        value={it.name}
+                        onChange={(e) => editItem(it.id, { name: e.target.value })}
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        step="0.01"
+                        inputMode="decimal"
+                        className="item-price"
+                        aria-label={`Price of ${it.name}`}
+                        value={it.priceText}
+                        onChange={(e) => editItem(it.id, { priceText: e.target.value, price: toCents(e.target.value) })}
+                      />
                       <button
                         className="ghost shrink"
                         aria-label={`Remove ${it.name}`}
@@ -349,9 +425,36 @@ export default function Home() {
                 className={`pill ${tipPct === "custom" ? "on" : ""}`}
                 onClick={() => setTipPct("custom")}
               >
-                Custom
+                Custom %
+              </button>
+              <button
+                className={`pill ${tipPct === "amount" ? "on" : ""}`}
+                onClick={() => setTipPct("amount")}
+              >
+                $ amount
               </button>
             </div>
+            {tipPct === "amount" && (
+              <div style={{ marginTop: 12, maxWidth: 160 }}>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  aria-label="Tip in dollars"
+                  value={tipAmount}
+                  onChange={(e) => setTipAmount(e.target.value)}
+                />
+              </div>
+            )}
+            {mode === "items" && receipt && (
+              <p className="hint">
+                {receipt.tipFound
+                  ? "Your receipt already includes a tip, so it's filled in above."
+                  : "No tip on your receipt. Pick one above."}
+              </p>
+            )}
             {tipPct === "custom" && (
               <div style={{ marginTop: 12, maxWidth: 160 }}>
                 <input
