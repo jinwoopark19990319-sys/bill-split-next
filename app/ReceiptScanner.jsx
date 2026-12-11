@@ -65,7 +65,7 @@ export default function ReceiptScanner({ hasItems, onScan }) {
   return (
     <div className="scanner">
       <input ref={inputRef} type="file" accept="image/*" hidden onChange={scan} aria-label="Receipt photo" />
-      <button type="button" className="primary scan-button" disabled={busy} onClick={() => inputRef.current.click()}>
+      <button type="button" className="scan-button" disabled={busy} aria-busy={busy} onClick={() => inputRef.current.click()}>
         {busy ? "Reading your receipt…" : preview ? "Scan another receipt" : "Scan a receipt"}
       </button>
       <p className="hint" role="status">

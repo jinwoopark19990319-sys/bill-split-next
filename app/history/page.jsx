@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { money } from "../../lib/money";
+import { colorClass } from "../../lib/colors";
 import PaymentMessages from "../PaymentMessages";
 
 const formatDate = (iso) =>
@@ -20,6 +21,7 @@ const peopleOf = (split) =>
   split.people.map((p, id) => ({
     id,
     name: p.name,
+    color: id,
     owed: p.owed_cents,
     items: (split.items ?? [])
       .filter((it) => it.price_cents > 0 && (!it.shared_by?.length || it.shared_by.includes(p.name)))
@@ -79,7 +81,7 @@ export default function HistoryPage() {
               <div>
                 <h2>{s.title || `${s.people.length}-way split`}</h2>
                 <p className="hint" style={{ margin: 0 }}>
-                  {formatDate(s.created_at)} · {s.mode === "items" ? "By item" : "Split evenly"} ·{" "}
+                  {formatDate(s.created_at)}, split {s.mode === "items" ? "by item" : "evenly"} between{" "}
                   {s.people.map((p) => p.name).join(", ")}
                 </p>
               </div>
@@ -99,7 +101,7 @@ export default function HistoryPage() {
                   <h3>Each person&apos;s share</h3>
                   {s.people.map((p, i) => (
                     <div className="person" key={i}>
-                      <span>{p.name}</span>
+                      <span className={`mark ${colorClass(i)}`}>{p.name}</span>
                       <strong>{money(p.owed_cents)}</strong>
                     </div>
                   ))}

@@ -1,14 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "./AuthProvider";
 import AssignBySentence from "./AssignBySentence";
 import PaymentMessages from "./PaymentMessages";
 import ReceiptScanner from "./ReceiptScanner";
+import TotalBar from "./TotalBar";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { money } from "../lib/money";
+import { colorClass, nextColor } from "../lib/colors";
 
 // Holds an unsaved split while a guest goes to log in.
 const DRAFT_KEY = "splitsnap-draft";
@@ -40,9 +42,11 @@ function roundToTotal(exact, target) {
 export default function Home() {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const formRef = useRef(null);
+  const slipRef = useRef(null);
   const [people, setPeople] = useState([]);
   const [newName, setNewName] = useState("");
-  const [mode, setMode] = useState("even");
+  const [mode, setMode] = useState("items");
   const [evenAmount, setEvenAmount] = useState("");
   const [items, setItems] = useState([]);
   const [itemName, setItemName] = useState("");
@@ -81,7 +85,7 @@ export default function Home() {
     e.preventDefault();
     const name = newName.trim();
     if (!name) return;
-    setPeople((p) => [...p, { id: uid(), name }]);
+    setPeople((p) => [...p, { id: uid(), name, color: nextColor(p) }]);
     setNewName("");
   };
 
@@ -110,6 +114,7 @@ export default function Home() {
     // Name the split after the restaurant, unless the user typed their own name.
     setTitle((t) => (!t || t === receipt?.merchant ? scan.merchant || "" : t));
     setReceipt({ subtotal, tipFound: Boolean(scan.tip), merchant: scan.merchant });
+    formRef.current?.scrollIntoView();
   };
 
   const editItem = (id, changes) =>
@@ -247,19 +252,24 @@ export default function Home() {
   // Any edit after saving clears the "Saved" note so it never looks stale.
   const markDirty = () => saveState.status === "saved" && setSaveState({ status: "idle", message: "" });
 
+  const hasBill = result.subtotal > 0;
+
   return (
-    <main>
-      <header>
-        <div>
-          <h1>Split a bill</h1>
-          <p>Add who&apos;s paying, enter the bill, and see what everyone owes.</p>
+    <main className="split-page">
+      <div className="hero">
+        <div className="hero-inner">
+          <div>
+            <h1>Scan the receipt. Everyone pays for what they had.</h1>
+            <p>Tax and tip are shared fairly, down to the cent. No account needed.</p>
+          </div>
+          <ReceiptScanner hasItems={items.length > 0} onScan={applyScan} />
         </div>
-      </header>
+      </div>
 
       <div className="grid">
-        <div onInput={markDirty} onClick={markDirty}>
-          <section className="card">
-            <h2>1. Who&apos;s splitting?</h2>
+        <div className="sheet" ref={formRef} onInput={markDirty} onClick={markDirty}>
+          <section>
+            <h2>Who&apos;s splitting?</h2>
             <form className="row" onSubmit={addPerson}>
               <div>
                 <label htmlFor="name">Name</label>
@@ -267,6 +277,7 @@ export default function Home() {
                   id="name"
                   type="text"
                   placeholder="e.g. Alex"
+                  autoComplete="off"
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                 />
@@ -276,31 +287,29 @@ export default function Home() {
             {people.length ? (
               <div className="chips">
                 {people.map((p) => (
-                  <span className="chip" key={p.id}>
+                  <span className={`mark chip ${colorClass(p.color)}`} key={p.id}>
                     {p.name}
                     <button aria-label={`Remove ${p.name}`} onClick={() => removePerson(p.id)}>×</button>
                   </span>
                 ))}
               </div>
             ) : (
-              <p className="hint">Add at least one person to get started.</p>
+              <p className="hint">Add everyone at the table, including you.</p>
             )}
           </section>
 
-          <section className="card">
-            <h2>2. The bill</h2>
-            <div className="segmented" role="tablist">
-              <button className={mode === "even" ? "on" : ""} onClick={() => setMode("even")}>
-                Split evenly
-              </button>
-              <button className={mode === "items" ? "on" : ""} onClick={() => setMode("items")}>
-                By item
-              </button>
+          <section>
+            <div className="section-head">
+              <h2>The bill</h2>
+              <div className="segmented" role="group" aria-label="How to split">
+                <button aria-pressed={mode === "items"} onClick={() => setMode("items")}>By item</button>
+                <button aria-pressed={mode === "even"} onClick={() => setMode("even")}>Evenly</button>
+              </div>
             </div>
 
             {mode === "even" ? (
               <div>
-                <label htmlFor="sub">Subtotal (before tax &amp; tip)</label>
+                <label htmlFor="sub">Subtotal, before tax and tip ($)</label>
                 <input
                   id="sub"
                   type="number"
@@ -314,8 +323,6 @@ export default function Home() {
               </div>
             ) : (
               <div>
-                <ReceiptScanner hasItems={items.length > 0} onScan={applyScan} />
-
                 {receipt && items.length > 0 && (
                   gap !== 0 ? (
                     <div className="notice bad" role="alert">
@@ -333,38 +340,13 @@ export default function Home() {
                   )
                 )}
 
-                <form className="row" onSubmit={addItem} style={{ marginBottom: 16 }}>
-                  <div>
-                    <label htmlFor="iname">Item</label>
-                    <input
-                      id="iname"
-                      type="text"
-                      placeholder="e.g. Pizza"
-                      value={itemName}
-                      onChange={(e) => setItemName(e.target.value)}
-                    />
-                  </div>
-                  <div style={{ flex: "0 0 120px" }}>
-                    <label htmlFor="iprice">Price</label>
-                    <input
-                      id="iprice"
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      inputMode="decimal"
-                      placeholder="0.00"
-                      value={itemPrice}
-                      onChange={(e) => setItemPrice(e.target.value)}
-                    />
-                  </div>
-                  <button className="primary shrink" type="submit">Add</button>
-                </form>
-
                 {items.length > 0 && people.length > 0 && (
                   <AssignBySentence people={people} items={items} onApply={applyAssignments} />
                 )}
 
-                {items.length === 0 && <p className="empty">No items yet.</p>}
+                {items.length === 0 && (
+                  <p className="empty">Scan a receipt to fill this in, or add items yourself.</p>
+                )}
                 {items.map((it) => (
                   <div className="item" key={it.id}>
                     <div className="row item-edit">
@@ -389,37 +371,64 @@ export default function Home() {
                         aria-label={`Remove ${it.name}`}
                         onClick={() => setItems((l) => l.filter((x) => x.id !== it.id))}
                       >
-                        Remove
+                        ×
                       </button>
                     </div>
                     {people.length > 0 && (
-                      <div className="who">
-                        <div className="pills">
-                          {people.map((p) => (
-                            <button
-                              key={p.id}
-                              className={`pill ${it.shared.includes(p.id) ? "on" : ""}`}
-                              onClick={() => toggleShare(it.id, p.id)}
-                            >
-                              {p.name}
-                            </button>
-                          ))}
-                        </div>
-                        {it.shared.length === 0 && (
-                          <p className="hint">Nobody picked — shared by everyone.</p>
+                      <div className="pills who" role="group" aria-label={`Who had ${it.name}`}>
+                        {people.map((p) => (
+                          <button
+                            key={p.id}
+                            className={`pill ${colorClass(p.color)} ${it.shared.includes(p.id) ? "on" : ""}`}
+                            aria-pressed={it.shared.includes(p.id)}
+                            onClick={() => toggleShare(it.id, p.id)}
+                          >
+                            {p.name}
+                          </button>
+                        ))}
+                        {it.shared.length === 0 && people.length > 1 && (
+                          <span className="everyone">Shared by everyone</span>
                         )}
                       </div>
                     )}
                   </div>
                 ))}
+
+                <form className="row add-item" onSubmit={addItem}>
+                  <div>
+                    <label htmlFor="iname">Add an item</label>
+                    <input
+                      id="iname"
+                      type="text"
+                      placeholder="e.g. Pizza"
+                      autoComplete="off"
+                      value={itemName}
+                      onChange={(e) => setItemName(e.target.value)}
+                    />
+                  </div>
+                  <div className="price-field">
+                    <label htmlFor="iprice">Price ($)</label>
+                    <input
+                      id="iprice"
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      value={itemPrice}
+                      onChange={(e) => setItemPrice(e.target.value)}
+                    />
+                  </div>
+                  <button className="shrink" type="submit">Add</button>
+                </form>
               </div>
             )}
           </section>
 
-          <section className="card">
-            <h2>3. Tax &amp; tip</h2>
-            <div style={{ marginBottom: 16 }}>
-              <label htmlFor="tax">Tax amount ($)</label>
+          <section>
+            <h2>Tax and tip</h2>
+            <div className="tax-field">
+              <label htmlFor="tax">Tax ($)</label>
               <input
                 id="tax"
                 type="number"
@@ -431,39 +440,48 @@ export default function Home() {
                 onChange={(e) => setTax(e.target.value)}
               />
             </div>
-            <label>Tip (on subtotal)</label>
-            <div className="pills">
-              {TIP_PRESETS.map((t) => (
-                <button key={t} className={`pill ${tipPct === t ? "on" : ""}`} onClick={() => setTipPct(t)}>
-                  {t}%
+            <p className="field-label" id="tip-label">Tip, on the subtotal</p>
+            <div className="pills" role="group" aria-labelledby="tip-label">
+              {[
+                ...TIP_PRESETS.map((t) => [t, t ? `${t}%` : "No tip"]),
+                ["custom", "Other %"],
+                ["amount", "$ amount"],
+              ].map(([value, label]) => (
+                <button
+                  key={value}
+                  className={`pill ${tipPct === value ? "on" : ""}`}
+                  aria-pressed={tipPct === value}
+                  onClick={() => setTipPct(value)}
+                >
+                  {label}
                 </button>
               ))}
-              <button
-                className={`pill ${tipPct === "custom" ? "on" : ""}`}
-                onClick={() => setTipPct("custom")}
-              >
-                Custom %
-              </button>
-              <button
-                className={`pill ${tipPct === "amount" ? "on" : ""}`}
-                onClick={() => setTipPct("amount")}
-              >
-                $ amount
-              </button>
             </div>
             {tipPct === "amount" && (
-              <div style={{ marginTop: 12, maxWidth: 160 }}>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  inputMode="decimal"
-                  placeholder="0.00"
-                  aria-label="Tip in dollars"
-                  value={tipAmount}
-                  onChange={(e) => setTipAmount(e.target.value)}
-                />
-              </div>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                inputMode="decimal"
+                placeholder="0.00"
+                className="tip-input"
+                aria-label="Tip in dollars"
+                value={tipAmount}
+                onChange={(e) => setTipAmount(e.target.value)}
+              />
+            )}
+            {tipPct === "custom" && (
+              <input
+                type="number"
+                min="0"
+                step="0.5"
+                inputMode="decimal"
+                placeholder="%"
+                className="tip-input"
+                aria-label="Tip percent"
+                value={customTip}
+                onChange={(e) => setCustomTip(e.target.value)}
+              />
             )}
             {mode === "items" && receipt && (
               <p className="hint">
@@ -472,26 +490,33 @@ export default function Home() {
                   : "No tip on your receipt. Pick one above."}
               </p>
             )}
-            {tipPct === "custom" && (
-              <div style={{ marginTop: 12, maxWidth: 160 }}>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  inputMode="decimal"
-                  placeholder="%"
-                  aria-label="Custom tip percent"
-                  value={customTip}
-                  onChange={(e) => setCustomTip(e.target.value)}
-                />
-              </div>
-            )}
           </section>
         </div>
 
-        <aside className="sticky">
-          <section className="card">
-            <h2>Summary</h2>
+        <aside>
+          <section className="slip" ref={slipRef} aria-label="The split">
+            <h2>{title.trim() || "Each person pays"}</h2>
+            {people.length === 0 || !hasBill ? (
+              <p className="empty">
+                {people.length ? "Add the bill to see what each person pays." : "Add people to see what each person pays."}
+              </p>
+            ) : (
+              <ul className="shares">
+                {result.perPerson.map((p) => (
+                  <li key={p.id}>
+                    <span>
+                      <span className={`mark ${colorClass(p.color)}`}>{p.name}</span>
+                      {mode === "items" && (
+                        <small>
+                          {itemsOf(p.id).map((it) => (it.shared ? `${it.name} (shared)` : it.name)).join(", ") || "No items"}
+                        </small>
+                      )}
+                    </span>
+                    <strong>{money(p.owed)}</strong>
+                  </li>
+                ))}
+              </ul>
+            )}
             <table className="totals">
               <tbody>
                 <tr><td>Subtotal</td><td>{money(result.subtotal)}</td></tr>
@@ -502,76 +527,54 @@ export default function Home() {
             </table>
           </section>
 
-          <section className="card">
-            <h2>Each person pays</h2>
-            {people.length === 0 ? (
-              <p className="empty">Add people to see the split.</p>
-            ) : result.subtotal === 0 ? (
-              <p className="empty">Enter the bill to see the split.</p>
-            ) : (
-              <div>
-                {result.perPerson.map((p) => (
-                  <div className="person" key={p.id}>
-                    <span>
-                      {p.name}
-                      {mode === "items" && <small>Items: {money(p.base)}</small>}
-                    </span>
-                    <strong>{money(p.owed)}</strong>
-                  </div>
-                ))}
-              </div>
+          <div className="sheet">
+            {people.length > 1 && hasBill && (
+              <section>
+                <h2>Ask for payment</h2>
+                <PaymentMessages
+                  people={result.perPerson.map((p) => ({ ...p, items: itemsOf(p.id) }))}
+                  bill={{ title: title.trim(), total: result.total, tax: result.taxCents, tip: result.tipCents }}
+                />
+              </section>
             )}
-          </section>
 
-          {people.length > 1 && result.subtotal > 0 && (
-            <section className="card">
-              <h2>Ask for payment</h2>
-              <PaymentMessages
-                people={result.perPerson.map((p) => ({ ...p, items: itemsOf(p.id) }))}
-                bill={{ title: title.trim(), total: result.total, tax: result.taxCents, tip: result.tipCents }}
+            <section>
+              <h2>Save to history</h2>
+              <label htmlFor="title">Restaurant or event (optional)</label>
+              <input
+                id="title"
+                type="text"
+                placeholder="e.g. Friday dinner"
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
               />
+              <button className="primary wide" onClick={saveSplit} disabled={!canSave}>
+                {saveState.status === "saving" ? "Saving…" : user || loading ? "Save" : "Log in to save"}
+              </button>
+              {!isSupabaseConfigured ? (
+                <p className="hint">Saving isn&apos;t available right now. You can still split the bill.</p>
+              ) : !people.length || !hasBill ? (
+                <p className="hint">Add people and a bill amount to save.</p>
+              ) : !user && !loading ? (
+                <p className="hint">You only need an account to save. Your split will still be here after you log in.</p>
+              ) : null}
+              {user && saveState.status === "restored" && (
+                <p className="ok">You&apos;re logged in and your split is still here. Press Save to keep it.</p>
+              )}
+              {saveState.status === "saved" && (
+                <p className="ok" role="status">
+                  Saved. <Link href="/history">View history</Link>
+                </p>
+              )}
+              {saveState.status === "error" && (
+                <p className="warn" role="alert">Couldn&apos;t save: {saveState.message}</p>
+              )}
             </section>
-          )}
-
-          <section className="card">
-            <h2>Save to history</h2>
-            <label htmlFor="title">Restaurant or event (optional)</label>
-            <input
-              id="title"
-              type="text"
-              placeholder="e.g. Friday dinner"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-            <button
-              className="primary"
-              style={{ width: "100%", marginTop: 12 }}
-              onClick={saveSplit}
-              disabled={!canSave}
-            >
-              {saveState.status === "saving" ? "Saving…" : user || loading ? "Save" : "Log in to save"}
-            </button>
-            {!isSupabaseConfigured ? (
-              <p className="hint">Saving isn&apos;t available right now. You can still split the bill.</p>
-            ) : !people.length || !result.subtotal ? (
-              <p className="hint">Add people and a bill amount to save.</p>
-            ) : !user && !loading ? (
-              <p className="hint">You only need an account to save. Your split will still be here after you log in.</p>
-            ) : null}
-            {user && saveState.status === "restored" && (
-              <p className="ok">You&apos;re logged in and your split is still here. Press Save to keep it.</p>
-            )}
-            {saveState.status === "saved" && (
-              <p className="ok">
-                Saved. <Link href="/history">View history</Link>
-              </p>
-            )}
-            {saveState.status === "error" && (
-              <p className="warn" role="alert">Couldn&apos;t save: {saveState.message}</p>
-            )}
-          </section>
+          </div>
         </aside>
       </div>
+
+      <TotalBar targetRef={slipRef} people={result.perPerson} total={hasBill ? result.total : 0} />
     </main>
   );
 }

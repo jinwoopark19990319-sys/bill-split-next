@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import { money } from "../lib/money";
+import { colorClass } from "../lib/colors";
 import { requestMessage, summaryMessage } from "../lib/messages";
 
 // Messages the payer can copy into Venmo, Zelle or a group chat.
@@ -59,7 +60,7 @@ export default function PaymentMessages({ people, bill }) {
                 <li key={p.id}>
                   <div className="message-head">
                     <span>
-                      <strong>{p.name}</strong> owes {payer.name} {money(p.owed)}
+                      <span className={`mark ${colorClass(p.color)}`}>{p.name}</span> owes {payer.name} {money(p.owed)}
                     </span>
                     <button type="button" aria-label={`Copy message for ${p.name}`} onClick={() => copy(p.id, text)}>
                       {copied === p.id ? "Copied" : "Copy"}

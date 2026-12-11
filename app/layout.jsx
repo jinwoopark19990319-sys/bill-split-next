@@ -1,10 +1,14 @@
+import { Gabarito, Hanken_Grotesk } from "next/font/google";
 import "./globals.css";
 import AuthProvider from "./AuthProvider";
 import NavBar from "./NavBar";
 
+const display = Gabarito({ subsets: ["latin"], variable: "--font-display" });
+const body = Hanken_Grotesk({ subsets: ["latin"], variable: "--font-body" });
+
 export const metadata = {
   title: "SplitSnap",
-  description: "Split a bill between friends, evenly or by item.",
+  description: "Scan a receipt and split the bill by who had what, with tax and tip shared fairly.",
 };
 
 // Applies the saved theme before the page paints, so there's no flash.
@@ -17,7 +21,7 @@ try {
 
 export default function RootLayout({ children }) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={`${display.variable} ${body.variable}`} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

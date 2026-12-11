@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { useAuth } from "./AuthProvider";
+import Logo from "./Logo";
 import ThemeToggle from "./ThemeToggle";
 
 export default function NavBar() {
@@ -16,7 +17,7 @@ export default function NavBar() {
   return (
     <nav className="nav">
       <div className="nav-inner">
-        <Link href="/" className="brand">SplitSnap</Link>
+        <Link href="/" className="brand"><Logo /> SplitSnap</Link>
         {user && (
           <div className="nav-links">
             <Link href="/" className={pathname === "/" ? "active" : ""}>Split</Link>

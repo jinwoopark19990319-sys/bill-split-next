@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { colorClass } from "../lib/colors";
 
 // Lets the user write who had what. Claude's reading is shown first and only
 // changes the bill after the user presses Apply.
@@ -110,14 +111,18 @@ export default function AssignBySentence({ people, items, onApply }) {
               {rows.map((r) => (
                 <li key={r.item.id}>
                   <span>{r.item.name}</span>
-                  <strong>{r.who.length === people.length && people.length > 1 ? "Everyone" : r.who.map((p) => p.name).join(", ")}</strong>
+                  <span className="assign-who">
+                    {r.who.map((p) => (
+                      <span key={p.id} className={`mark ${colorClass(p.color)}`}>{p.name}</span>
+                    ))}
+                  </span>
                 </li>
               ))}
             </ul>
           )}
           {result.unknownNames.length > 0 && (
             <p className="warn">
-              Not on your list: {result.unknownNames.join(", ")}. Add them in step 1, then try again.
+              Not on your list: {result.unknownNames.join(", ")}. Add them under “Who’s splitting?”, then try again.
             </p>
           )}
           {result.note && <p className="hint">{result.note}</p>}
