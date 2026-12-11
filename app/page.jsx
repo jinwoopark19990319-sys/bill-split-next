@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "./AuthProvider";
 import AssignBySentence from "./AssignBySentence";
+import PaymentMessages from "./PaymentMessages";
 import ReceiptScanner from "./ReceiptScanner";
 import { supabase, isSupabaseConfigured } from "../lib/supabase";
 import { money } from "../lib/money";
@@ -191,6 +192,14 @@ export default function Home() {
         ? Math.min(Math.round((result.tipCents / result.subtotal) * 10000) / 100, 999.99)
         : 0;
 
+  // Who had what, for the payment messages. Nobody tagged = shared by everyone.
+  const itemsOf = (personId) =>
+    mode !== "items"
+      ? []
+      : items
+          .filter((it) => it.price > 0 && (!it.shared.length || it.shared.includes(personId)))
+          .map((it) => ({ name: it.name || "an item", shared: (it.shared.length || people.length) > 1 }));
+
   // How far the items are from the subtotal printed on the receipt.
   const gap = mode === "items" && receipt && receipt.subtotal !== null ? result.subtotal - receipt.subtotal : 0;
 
@@ -232,7 +241,6 @@ export default function Home() {
       setSaveState({ status: "error", message: error.message });
     } else {
       setSaveState({ status: "saved", message: "" });
-      setTitle("");
     }
   };
 
@@ -515,9 +523,19 @@ export default function Home() {
             )}
           </section>
 
+          {people.length > 1 && result.subtotal > 0 && (
+            <section className="card">
+              <h2>Ask for payment</h2>
+              <PaymentMessages
+                people={result.perPerson.map((p) => ({ ...p, items: itemsOf(p.id) }))}
+                bill={{ title: title.trim(), total: result.total, tax: result.taxCents, tip: result.tipCents }}
+              />
+            </section>
+          )}
+
           <section className="card">
             <h2>Save to history</h2>
-            <label htmlFor="title">Name (optional)</label>
+            <label htmlFor="title">Restaurant or event (optional)</label>
             <input
               id="title"
               type="text"

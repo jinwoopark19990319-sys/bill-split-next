@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { supabase } from "../../lib/supabase";
 import { money } from "../../lib/money";
+import PaymentMessages from "../PaymentMessages";
 
 const formatDate = (iso) =>
   new Date(iso).toLocaleString("en-US", {
@@ -13,6 +14,17 @@ const formatDate = (iso) =>
     hour: "numeric",
     minute: "2-digit",
   });
+
+// Saved splits store names, so match items to people by name.
+const peopleOf = (split) =>
+  split.people.map((p, id) => ({
+    id,
+    name: p.name,
+    owed: p.owed_cents,
+    items: (split.items ?? [])
+      .filter((it) => it.price_cents > 0 && (!it.shared_by?.length || it.shared_by.includes(p.name)))
+      .map((it) => ({ name: it.name || "an item", shared: (it.shared_by?.length || split.people.length) > 1 })),
+  }));
 
 export default function HistoryPage() {
   const [splits, setSplits] = useState(null);
@@ -84,7 +96,7 @@ export default function HistoryPage() {
             {isOpen && (
               <div className="history-detail">
                 <div>
-                  <h3>Each person paid</h3>
+                  <h3>Each person&apos;s share</h3>
                   {s.people.map((p, i) => (
                     <div className="person" key={i}>
                       <span>{p.name}</span>
@@ -114,6 +126,15 @@ export default function HistoryPage() {
                     </tbody>
                   </table>
                 </div>
+                {s.people.length > 1 && (
+                  <div className="history-messages">
+                    <h3>Ask for payment</h3>
+                    <PaymentMessages
+                      people={peopleOf(s)}
+                      bill={{ title: s.title, total: s.total_cents, tax: s.tax_cents, tip: s.tip_cents }}
+                    />
+                  </div>
+                )}
               </div>
             )}
           </section>
